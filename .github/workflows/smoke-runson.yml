@@ -1,0 +1,37 @@
+name: smoke-runson
+
+# Manual collaborator-only smoke test for proving a RunsOn AWS stack
+# (EC2 Spot + S3 Magic Cache) before migrating private repositories.
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "RunsOn runner shape (e.g. 4cpu-linux-x64, 8cpu-linux-x64)"
+        type: string
+        required: false
+        default: "4cpu-linux-x64"
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Smoke-test RunsOn runner
+    runs-on: runs-on=${{ github.run_id }}/runner=${{ inputs.runner || '4cpu-linux-x64' }}/extras=s3-cache
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify RunsOn environment and resources
+        run: |
+          set -euo pipefail
+          echo "Host: $(hostname)"
+          echo "Arch: $(uname -m)"
+          echo "CPUs: $(nproc)"
+          free -h
+          df -h /
+          java -version
+          node -v
+          gh --version
+          jq --version
+          python3 --version
+          test "$(uname -m)" = "x86_64"
