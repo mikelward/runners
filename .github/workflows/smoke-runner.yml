@@ -1,0 +1,33 @@
+name: smoke-runner
+
+# Manual collaborator-only smoke test for proving a newly provisioned
+# self-hosted runner VM before registering private repositories.
+# Never triggered by pull_request so outside contributors cannot run jobs.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Smoke-test self-hosted Android runner
+    runs-on: [self-hosted, linux, x64, android]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify runner toolchain and resources
+        run: |
+          set -euo pipefail
+          echo "Host: $(hostname)"
+          echo "Arch: $(uname -m)"
+          echo "CPUs: $(nproc)"
+          free -h
+          df -h /var/lib/github-runner /
+          java -version
+          node -v
+          gh --version
+          jq --version
+          python3 --version
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --list_installed
+          test "$(uname -m)" = "x86_64"

@@ -1,0 +1,48 @@
+name: ci
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-test:
+    name: Shellcheck & unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shellcheck scripts
+        run: shellcheck scripts/*.sh
+      - name: Run unit tests
+        run: python3 scripts/test_runners.py
+
+  container-provision-test:
+    name: Ubuntu 24.04 container provision test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run provision.sh in clean Ubuntu 24.04 container
+        run: |
+          docker run --rm \
+            -v "$PWD:/src:ro" \
+            ubuntu:24.04 \
+            bash -euo pipefail -c '
+              /src/scripts/provision.sh --container
+              source /etc/github-runner.env
+              java -version 2>&1 | grep -q "21\."
+              node -v | grep -q "^v22\."
+              gh --version
+              jq --version
+              python3 --version
+              "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --version
+              test -x /opt/actions-runner-dist/config.sh
+              test -x /usr/local/bin/register-runner.sh
+              test -x /usr/local/bin/cleanup-runner.sh
+              echo "Container provisioning verified."
+            '

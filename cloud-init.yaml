@@ -1,0 +1,12 @@
+#cloud-config
+# Drop-in cloud-init user-data for Ubuntu 24.04 VMs (Netcup, Contabo, OVH, Hetzner).
+# Provisions the Android CI runner toolchain and systemd templates on first boot.
+# After boot, SSH in and register each repo with:
+#   sudo /usr/local/bin/register-runner.sh --repo mikelward/<repo> --token "<token>"
+package_update: true
+packages:
+  - curl
+  - ca-certificates
+
+runcmd:
+  - [bash, -lc, "curl -fsSL https://raw.githubusercontent.com/mikelward/runners/main/scripts/provision.sh | bash"]

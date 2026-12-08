@@ -1,0 +1,38 @@
+# runners Specification
+
+## Purpose
+
+Provide repeatable, low-maintenance provisioning and cleanup for Ubuntu 24.04 self-hosted GitHub Actions runners sized for Android/Gradle/Compose builds (typically 8+ vCPU, 16+ GB RAM).
+
+## Runner contract
+
+- **OS**: Ubuntu 24.04 LTS (`x86_64`).
+- **Labels**: every registered runner carries `self-hosted,linux,x64,android` (plus optional extra labels via `--labels`).
+- **Environment**:
+  - `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64`
+  - `ANDROID_HOME=/opt/android-sdk`
+  - `ANDROID_SDK_ROOT=/opt/android-sdk`
+  - `PATH` includes `$ANDROID_HOME/cmdline-tools/latest/bin` and `$ANDROID_HOME/platform-tools`
+  - `gh`, `jq`, `node` (v22), `python3`, `git`, `unzip`, `zstd` on `PATH`.
+- **Service layout**:
+  - Unprivileged user `runner` owns `/var/lib/github-runner/<repo-slug>` and `/opt/android-sdk`.
+  - Each registered repository runs as `github-runner@<repo-slug>.service`, restarting on failure with a 10s delay.
+  - Registration uses a short-lived GitHub registration token; no long-lived GitHub PAT is stored on the VM.
+- **Disk hygiene**:
+  - `github-runner-cleanup.timer` runs daily.
+  - When disk usage on `/var/lib/github-runner` (or `/`) is at or above `DISK_THRESHOLD_PCT` (default `75`), `cleanup-runner.sh` removes stale `_work` directories older than `WORK_MAX_AGE_DAYS` (default `2`) and Gradle caches older than `GRADLE_MAX_AGE_DAYS` (default `7`), never touching files modified within the last 60 minutes (in-flight jobs).
+- **Logging**:
+  - Every script logs start, completion (with exit status), and errors to stderr/systemd journal (and `/var/log/github-runner/` when running on a VM).
+
+## Security
+
+- Self-hosted runners are intended for **private** repositories owned by the maintainer, or **`workflow_dispatch`-only** workflows on public repositories.
+- UFW denies all inbound traffic except SSH (`22/tcp`).
+- `unattended-upgrades` is enabled for security patches.
+- `actions/runner` downloads are pinned by version and verified against their SHA-256 checksum.
+
+## Verification
+
+- `shellcheck scripts/*.sh` passes with zero warnings.
+- `python3 scripts/test_runners.py` verifies script behavior (cleanup thresholds, registration validation, provisioner dry-run/container paths).
+- GitHub Actions CI runs `scripts/provision.sh --container` inside a clean `ubuntu:24.04` container to verify every tool installs and executes.
