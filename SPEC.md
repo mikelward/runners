@@ -16,7 +16,7 @@ Provide repeatable, low-maintenance provisioning and cleanup for Ubuntu 24.04 se
   - `gh`, `jq`, `node` (v22), `python3`, `git`, `unzip`, `zstd` on `PATH`.
 - **Service layout**:
   - Unprivileged user `runner` owns `/var/lib/github-runner/<repo-slug>` and `/opt/android-sdk`.
-  - Each registered repository runs as `github-runner@<repo-slug>.service`, restarting on failure with a 10s delay.
+  - Each registered repository runs as `github-runner@<repo-slug>.service`, restarting on failure with a 10s delay, at lowered CPU/I/O priority (`Nice=10`, `IOSchedulingClass=best-effort`, `IOSchedulingPriority=6`) so interactive SSH sessions stay responsive during builds.
   - Registration uses a short-lived GitHub registration token; no long-lived GitHub PAT is stored on the VM.
 - **Disk hygiene**:
   - `github-runner-cleanup.timer` runs daily.

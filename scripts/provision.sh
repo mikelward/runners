@@ -202,6 +202,9 @@ WorkingDirectory=${RUNNER_BASE_DIR}/%i
 ExecStart=${RUNNER_BASE_DIR}/%i/run.sh
 Restart=always
 RestartSec=10
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=6
 KillSignal=SIGTERM
 TimeoutStopSec=300
 
