@@ -15,7 +15,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Shellcheck scripts
         run: shellcheck scripts/*.sh select/*.sh
       - name: Run unit tests
@@ -50,7 +52,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Run provision.sh in clean Ubuntu 24.04 container
         run: |
           docker run --rm \
