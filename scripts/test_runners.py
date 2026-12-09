@@ -234,6 +234,14 @@ def main() -> int:
             "true",
         ),
         (
+            "select buildpulse",
+            {"RUNNER_BACKEND": "buildpulse"},
+            "buildpulse",
+            "bp-ubuntu-latest-x64-4x",
+            "bp-ubuntu-latest-x64-8x",
+            "true",
+        ),
+        (
             "select fork PR always falls back to github",
             {"RUNNER_BACKEND": "self-hosted", "IS_FORK": "true"},
             "github",
@@ -272,6 +280,8 @@ def main() -> int:
         check(f"{name} (backend)", got.get("backend"), want_backend)
         check(f"{name} (android_runner)", json.loads(got["android_runner"]), want_android)
         check(f"{name} (release_runner)", json.loads(got["release_runner"]), want_release)
+        want_linux = "bp-ubuntu-latest-arm64-4x" if want_backend == "buildpulse" else want_android
+        check(f"{name} (linux_runner)", json.loads(got["linux_runner"]), want_linux)
         check(f"{name} (gradle_daemon)", got.get("gradle_daemon"), want_daemon)
 
     for failure in failures:

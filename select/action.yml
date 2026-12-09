@@ -7,7 +7,8 @@ inputs:
   backend:
     description: >-
       Requested runner backend: github, ubicloud, runson, self-hosted,
-      blacksmith, or avrea. Empty or unknown values fall back to github.
+      blacksmith, avrea, or buildpulse. Empty or unknown values fall back to
+      github.
     required: false
     default: github
   dispatch-pr:
@@ -23,11 +24,14 @@ outputs:
     description: Effective runner backend name after safety fallbacks.
     value: ${{ steps.select.outputs.backend }}
   android_runner:
-    description: JSON-encoded runs-on value for standard Android build/test jobs.
+    description: JSON-encoded runs-on value for standard Android build/test jobs (x86_64).
     value: ${{ steps.select.outputs.android_runner }}
   release_runner:
-    description: JSON-encoded runs-on value for heavy release/AAB build jobs.
+    description: JSON-encoded runs-on value for heavy release/AAB build jobs (x86_64).
     value: ${{ steps.select.outputs.release_runner }}
+  linux_runner:
+    description: JSON-encoded runs-on value for arch-neutral Linux jobs (may use arm64 where cheaper).
+    value: ${{ steps.select.outputs.linux_runner }}
   gradle_daemon:
     description: "'true' on 16 GB+ non-GitHub runners, 'false' on ubuntu-latest."
     value: ${{ steps.select.outputs.gradle_daemon }}
