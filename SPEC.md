@@ -33,7 +33,7 @@ Provide repeatable, low-maintenance provisioning and cleanup for Ubuntu 24.04 se
 
 ## Runner selector action (`select/`)
 
-- Composite action `mikelward/runners/select@main` maps `inputs.backend` (`github`, `ubicloud`, `runson`, `self-hosted`, `blacksmith`, `avrea`) to JSON-encoded `android_runner` and `release_runner` `runs-on` values plus `backend` and `gradle_daemon` outputs.
+- Composite action `mikelward/runners/select@main` maps `inputs.backend` (`github`, `ubicloud`, `runson`, `self-hosted`, `blacksmith`, `avrea`, `buildpulse`) to JSON-encoded `android_runner`, `release_runner`, and `linux_runner` `runs-on` values plus `backend` and `gradle_daemon` outputs. `linux_runner` may use ARM64 (e.g. `bp-ubuntu-latest-arm64-4x` on `buildpulse`) for arch-neutral jobs while `android_runner` and `release_runner` stay x86_64.
 - Empty or unknown backends fall back to `github` (`"ubuntu-latest"`, `gradle_daemon=false`).
 - Fork pull requests (`github.event.pull_request.head.repo.fork == true`) and `workflow_dispatch` runs with a non-empty `dispatch-pr` input always fall back to `github`.
 - `runson` without a non-empty `RUN_ID` falls back to `github`.
