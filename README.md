@@ -49,6 +49,20 @@ gh workflow run smoke-runner.yml -R mikelward/runners
 
 Because `smoke-runner.yml` only triggers on `workflow_dispatch` (collaborators only), strangers cannot trigger jobs on your VM. Once verified, unregister `mikelward/runners` and register your private repos.
 
+## Runner selection action (`mikelward/runners/select`)
+
+Repositories can switch CI runner backends via a repository variable `CI_RUNNER_BACKEND` (or a `workflow_dispatch` `runner_backend` input) using the composite action in [`select/action.yml`](select/action.yml):
+
+```yaml
+- name: Select runner backend
+  id: runner
+  uses: mikelward/runners/select@main
+  with:
+    backend: ${{ inputs.runner_backend || vars.CI_RUNNER_BACKEND || 'github' }}
+```
+
+Supported values: `github` (default), `ubicloud`, `runson`, `self-hosted`, and `blacksmith`. Fork pull requests and PR-targeted manual dispatches always fall back to `github` (`ubuntu-latest`).
+
 ## Security
 
 Never attach a persistent self-hosted runner to a **public** repository that accepts `pull_request` / `pull_request_target` workflows from outside contributors. Use self-hosted runners for **private** repositories (or `workflow_dispatch`-only workflows on public repositories).
@@ -56,8 +70,8 @@ Never attach a persistent self-hosted runner to a **public** repository that acc
 ## Testing
 
 ```bash
-shellcheck scripts/*.sh
+shellcheck scripts/*.sh select/*.sh
 python3 scripts/test_runners.py
 ```
 
-CI runs both checks plus a full `ubuntu:24.04` Docker integration test of `scripts/provision.sh --container` on GitHub's free public tier.
+CI runs both checks, exercises `./select`, and runs a full `ubuntu:24.04` Docker integration test of `scripts/provision.sh --container` on GitHub's free public tier.

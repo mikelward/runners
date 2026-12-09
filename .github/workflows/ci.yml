@@ -17,9 +17,33 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Shellcheck scripts
-        run: shellcheck scripts/*.sh
+        run: shellcheck scripts/*.sh select/*.sh
       - name: Run unit tests
         run: python3 scripts/test_runners.py
+      - name: Smoke-test select composite action
+        id: select_smoke
+        uses: ./select
+        with:
+          backend: ubicloud
+      - name: Verify select composite action outputs
+        env:
+          BACKEND: ${{ steps.select_smoke.outputs.backend }}
+          ANDROID_RUNNER: ${{ steps.select_smoke.outputs.android_runner }}
+          RELEASE_RUNNER: ${{ steps.select_smoke.outputs.release_runner }}
+          GRADLE_DAEMON: ${{ steps.select_smoke.outputs.gradle_daemon }}
+          IS_FORK: ${{ github.event.pull_request.head.repo.fork == true }}
+        run: |
+          if [[ "$IS_FORK" == "true" ]]; then
+            test "$BACKEND" = "github"
+            test "$ANDROID_RUNNER" = '"ubuntu-latest"'
+            test "$RELEASE_RUNNER" = '"ubuntu-latest"'
+            test "$GRADLE_DAEMON" = "false"
+          else
+            test "$BACKEND" = "ubicloud"
+            test "$ANDROID_RUNNER" = '"ubicloud-standard-4"'
+            test "$RELEASE_RUNNER" = '"ubicloud-standard-8"'
+            test "$GRADLE_DAEMON" = "true"
+          fi
 
   container-provision-test:
     name: Ubuntu 24.04 container provision test

@@ -1,0 +1,46 @@
+name: Select CI runner backend
+description: >-
+  Resolve CI_RUNNER_BACKEND into JSON-encoded runs-on values for Android build
+  and release jobs, keeping fork PRs on GitHub-hosted runners.
+
+inputs:
+  backend:
+    description: >-
+      Requested runner backend: github, ubicloud, runson, self-hosted, or
+      blacksmith. Empty or unknown values fall back to github.
+    required: false
+    default: github
+  dispatch-pr:
+    description: >-
+      Optional pull request number supplied to workflow_dispatch. When non-empty
+      on workflow_dispatch, conservatively falls back to github because the
+      dispatched PR could be from a fork.
+    required: false
+    default: ""
+
+outputs:
+  backend:
+    description: Effective runner backend name after safety fallbacks.
+    value: ${{ steps.select.outputs.backend }}
+  android_runner:
+    description: JSON-encoded runs-on value for standard Android build/test jobs.
+    value: ${{ steps.select.outputs.android_runner }}
+  release_runner:
+    description: JSON-encoded runs-on value for heavy release/AAB build jobs.
+    value: ${{ steps.select.outputs.release_runner }}
+  gradle_daemon:
+    description: "'true' on 16 GB+ non-GitHub runners, 'false' on ubuntu-latest."
+    value: ${{ steps.select.outputs.gradle_daemon }}
+
+runs:
+  using: composite
+  steps:
+    - id: select
+      shell: bash
+      env:
+        RUNNER_BACKEND: ${{ inputs.backend }}
+        IS_FORK: ${{ github.event.pull_request.head.repo.fork == true }}
+        EVENT_NAME: ${{ github.event_name }}
+        DISPATCH_PR: ${{ inputs.dispatch-pr }}
+        RUN_ID: ${{ github.run_id }}
+      run: bash "$GITHUB_ACTION_PATH/select.sh"

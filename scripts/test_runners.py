@@ -5,6 +5,7 @@ Standard library only; no sleeps or network calls. Run directly:
 python3 scripts/test_runners.py
 """
 
+import json
 import os
 import stat
 import subprocess
@@ -15,6 +16,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 SCRIPTS = REPO / "scripts"
+SELECT_SCRIPT = REPO / "select" / "select.sh"
 
 
 def run_script(script: Path, args: list, env_extra: dict) -> subprocess.CompletedProcess:
@@ -140,6 +142,129 @@ def main() -> int:
         check("register passes repo URL", "https://github.com/mikelward/stopdash" in recorded, True)
         check("register passes expected labels", "self-hosted,linux,x64,android,netcup" in recorded, True)
         check("register passes runner name", "vm1" in recorded, True)
+
+    # 5. select/select.sh: syntax and behavioral tests.
+    res = subprocess.run(["bash", "-n", str(SELECT_SCRIPT)], capture_output=True, text=True)
+    check("select.sh passes bash -n", res.returncode, 0)
+
+    def run_select(env_extra: dict) -> dict:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "github_output"
+            env = {
+                "GITHUB_OUTPUT": str(out),
+                "RUNNER_BACKEND": "",
+                "IS_FORK": "false",
+                "EVENT_NAME": "pull_request",
+                "DISPATCH_PR": "",
+                "RUN_ID": "99999",
+            }
+            env.update(env_extra)
+            r = run_script(SELECT_SCRIPT, [], env)
+            if r.returncode != 0:
+                raise AssertionError(f"select.sh failed ({r.returncode}): {r.stderr}")
+            parsed = {}
+            for line in out.read_text().splitlines():
+                k, v = line.split("=", 1)
+                parsed[k] = v
+            return parsed
+
+    cases = [
+        (
+            "select defaults to github",
+            {},
+            "github",
+            "ubuntu-latest",
+            "ubuntu-latest",
+            "false",
+        ),
+        (
+            "select ubicloud",
+            {"RUNNER_BACKEND": "ubicloud"},
+            "ubicloud",
+            "ubicloud-standard-4",
+            "ubicloud-standard-8",
+            "true",
+        ),
+        (
+            "select normalizes case and whitespace",
+            {"RUNNER_BACKEND": "  UBICLOUD \n"},
+            "ubicloud",
+            "ubicloud-standard-4",
+            "ubicloud-standard-8",
+            "true",
+        ),
+        (
+            "select runson",
+            {"RUNNER_BACKEND": "runson", "RUN_ID": "12345"},
+            "runson",
+            "runs-on=12345/runner=4cpu-linux-x64/extras=s3-cache",
+            "runs-on=12345/runner=8cpu-linux-x64/extras=s3-cache",
+            "true",
+        ),
+        (
+            "select runson without RUN_ID falls back to github",
+            {"RUNNER_BACKEND": "runson", "RUN_ID": ""},
+            "github",
+            "ubuntu-latest",
+            "ubuntu-latest",
+            "false",
+        ),
+        (
+            "select self-hosted returns label array",
+            {"RUNNER_BACKEND": "self-hosted"},
+            "self-hosted",
+            ["self-hosted", "linux", "x64", "android"],
+            ["self-hosted", "linux", "x64", "android"],
+            "true",
+        ),
+        (
+            "select blacksmith",
+            {"RUNNER_BACKEND": "blacksmith"},
+            "blacksmith",
+            "blacksmith-4vcpu-ubuntu-2404",
+            "blacksmith-8vcpu-ubuntu-2404",
+            "true",
+        ),
+        (
+            "select fork PR always falls back to github",
+            {"RUNNER_BACKEND": "self-hosted", "IS_FORK": "true"},
+            "github",
+            "ubuntu-latest",
+            "ubuntu-latest",
+            "false",
+        ),
+        (
+            "select workflow_dispatch with PR falls back to github",
+            {"RUNNER_BACKEND": "ubicloud", "EVENT_NAME": "workflow_dispatch", "DISPATCH_PR": "42"},
+            "github",
+            "ubuntu-latest",
+            "ubuntu-latest",
+            "false",
+        ),
+        (
+            "select workflow_dispatch without PR allows backend",
+            {"RUNNER_BACKEND": "ubicloud", "EVENT_NAME": "workflow_dispatch", "DISPATCH_PR": ""},
+            "ubicloud",
+            "ubicloud-standard-4",
+            "ubicloud-standard-8",
+            "true",
+        ),
+        (
+            "select unknown backend falls back to github",
+            {"RUNNER_BACKEND": "bogus"},
+            "github",
+            "ubuntu-latest",
+            "ubuntu-latest",
+            "false",
+        ),
+    ]
+
+    for name, env_extra, want_backend, want_android, want_release, want_daemon in cases:
+        got = run_select(env_extra)
+        check(f"{name} (backend)", got.get("backend"), want_backend)
+        check(f"{name} (android_runner)", json.loads(got["android_runner"]), want_android)
+        check(f"{name} (release_runner)", json.loads(got["release_runner"]), want_release)
+        check(f"{name} (gradle_daemon)", got.get("gradle_daemon"), want_daemon)
 
     for failure in failures:
         print(f"FAIL: {failure}", file=sys.stderr)
