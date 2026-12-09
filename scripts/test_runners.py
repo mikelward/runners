@@ -284,6 +284,14 @@ def main() -> int:
         check(f"{name} (linux_runner)", json.loads(got["linux_runner"]), want_linux)
         check(f"{name} (gradle_daemon)", got.get("gradle_daemon"), want_daemon)
 
+    action_yml = (REPO / "select" / "action.yml").read_text()
+    check(
+        "select/action.yml guards fork PRs by comparing head.repo.full_name != github.repository",
+        "github.event.pull_request.head.repo.full_name != github.repository" in action_yml
+        and "head.repo.fork == true" not in action_yml,
+        True,
+    )
+
     for failure in failures:
         print(f"FAIL: {failure}", file=sys.stderr)
     return 1 if failures else 0
