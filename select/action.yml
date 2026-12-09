@@ -6,8 +6,8 @@ description: >-
 inputs:
   backend:
     description: >-
-      Requested runner backend: github, ubicloud, runson, self-hosted, or
-      blacksmith. Empty or unknown values fall back to github.
+      Requested runner backend: github, ubicloud, runson, self-hosted,
+      blacksmith, or avrea. Empty or unknown values fall back to github.
     required: false
     default: github
   dispatch-pr:

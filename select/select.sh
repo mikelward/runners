@@ -44,6 +44,11 @@ case "$backend" in
     release_runner='"blacksmith-8vcpu-ubuntu-2404"'
     gradle_daemon="true"
     ;;
+  avrea)
+    android_runner='"avrea-ubuntu-24.04-4-vcpu"'
+    release_runner='"avrea-ubuntu-24.04-8-vcpu"'
+    gradle_daemon="true"
+    ;;
   github)
     android_runner='"ubuntu-latest"'
     release_runner='"ubuntu-latest"'
