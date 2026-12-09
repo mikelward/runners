@@ -43,7 +43,7 @@ runs:
       shell: bash
       env:
         RUNNER_BACKEND: ${{ inputs.backend }}
-        IS_FORK: ${{ github.event.pull_request.head.repo.fork == true }}
+        IS_FORK: ${{ (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository }}
         EVENT_NAME: ${{ github.event_name }}
         DISPATCH_PR: ${{ inputs.dispatch-pr }}
         RUN_ID: ${{ github.run_id }}
