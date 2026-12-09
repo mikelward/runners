@@ -226,6 +226,14 @@ def main() -> int:
             "true",
         ),
         (
+            "select avrea",
+            {"RUNNER_BACKEND": "avrea"},
+            "avrea",
+            "avrea-ubuntu-24.04-4-vcpu",
+            "avrea-ubuntu-24.04-8-vcpu",
+            "true",
+        ),
+        (
             "select fork PR always falls back to github",
             {"RUNNER_BACKEND": "self-hosted", "IS_FORK": "true"},
             "github",

@@ -61,7 +61,7 @@ Repositories can switch CI runner backends via a repository variable `CI_RUNNER_
     backend: ${{ inputs.runner_backend || vars.CI_RUNNER_BACKEND || 'github' }}
 ```
 
-Supported values: `github` (default), `ubicloud`, `runson`, `self-hosted`, and `blacksmith`. Fork pull requests and PR-targeted manual dispatches always fall back to `github` (`ubuntu-latest`).
+Supported values: `github` (default), `ubicloud`, `runson`, `self-hosted`, `blacksmith`, and `avrea`. Fork pull requests and PR-targeted manual dispatches always fall back to `github` (`ubuntu-latest`).
 
 ## Security
 
