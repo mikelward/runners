@@ -31,8 +31,15 @@ Provide repeatable, low-maintenance provisioning and cleanup for Ubuntu 24.04 se
 - `unattended-upgrades` is enabled for security patches.
 - `actions/runner` downloads are pinned by version and verified against their SHA-256 checksum.
 
+## Runner selector action (`select/`)
+
+- Composite action `mikelward/runners/select@main` maps `inputs.backend` (`github`, `ubicloud`, `runson`, `self-hosted`, `blacksmith`) to JSON-encoded `android_runner` and `release_runner` `runs-on` values plus `backend` and `gradle_daemon` outputs.
+- Empty or unknown backends fall back to `github` (`"ubuntu-latest"`, `gradle_daemon=false`).
+- Fork pull requests (`github.event.pull_request.head.repo.fork == true`) and `workflow_dispatch` runs with a non-empty `dispatch-pr` input always fall back to `github`.
+- `runson` without a non-empty `RUN_ID` falls back to `github`.
+
 ## Verification
 
-- `shellcheck scripts/*.sh` passes with zero warnings.
-- `python3 scripts/test_runners.py` verifies script behavior (cleanup thresholds, registration validation, provisioner dry-run/container paths).
-- GitHub Actions CI runs `scripts/provision.sh --container` inside a clean `ubuntu:24.04` container to verify every tool installs and executes.
+- `shellcheck scripts/*.sh select/*.sh` passes with zero warnings.
+- `python3 scripts/test_runners.py` verifies script behavior (cleanup thresholds, registration validation, runner selector backends and fallbacks).
+- GitHub Actions CI runs `scripts/provision.sh --container` inside a clean `ubuntu:24.04` container and smoke-tests `./select`.
