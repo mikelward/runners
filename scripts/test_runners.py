@@ -306,6 +306,7 @@ def main() -> int:
         'Unattended-Upgrade::Automatic-Reboot "true";',
         'Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";',
         '"${distro_id}:${distro_codename}-updates";',
+        "22/tcp on tailscale0",
     ):
         check(f"provision.sh sets {directive}", directive in provision_sh, True)
 
