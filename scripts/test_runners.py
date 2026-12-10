@@ -292,6 +292,20 @@ def main() -> int:
         True,
     )
 
+    provision_sh = (SCRIPTS / "provision.sh").read_text()
+    for directive in (
+        "NoNewPrivileges=true",
+        "PrivateTmp=true",
+        "ProtectSystem=strict",
+        "ProtectKernelTunables=true",
+        "ProtectKernelModules=true",
+        "ProtectControlGroups=true",
+        "RestrictSUIDSGID=true",
+        "InaccessiblePaths=/root",
+        "ReadWritePaths=${RUNNER_BASE_DIR} ${RUNNER_HOME} ${ANDROID_SDK_ROOT} /var/tmp",
+    ):
+        check(f"provision.sh sets {directive}", directive in provision_sh, True)
+
     for failure in failures:
         print(f"FAIL: {failure}", file=sys.stderr)
     return 1 if failures else 0
