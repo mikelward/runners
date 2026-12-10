@@ -187,6 +187,7 @@ if [ "$CONTAINER_MODE" = false ]; then
   ufw --force enable
 
   log "installing systemd units"
+  RUNNER_HOME="$(getent passwd "$RUNNER_USER" | cut -d: -f6)"
   cat > /etc/systemd/system/github-runner@.service <<EOF
 [Unit]
 Description=GitHub Actions Runner (%i)
@@ -207,6 +208,15 @@ IOSchedulingClass=best-effort
 IOSchedulingPriority=6
 KillSignal=SIGTERM
 TimeoutStopSec=300
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+InaccessiblePaths=/root
+ReadWritePaths=${RUNNER_BASE_DIR} ${RUNNER_HOME} ${ANDROID_SDK_ROOT} /var/tmp
 
 [Install]
 WantedBy=multi-user.target
