@@ -143,6 +143,29 @@ def main() -> int:
         check("register passes expected labels", "self-hosted,linux,x64,android,netcup" in recorded, True)
         check("register passes runner name", "vm1" in recorded, True)
 
+        bad_slot = run_script(
+            SCRIPTS / "register-runner.sh",
+            ["--repo", "mikelward/stopdash", "--token", "tok123", "--slot", "0"],
+            {
+                "RUNNER_BASE_DIR": str(root / "base"),
+                "RUNNER_DIST_DIR": str(dist),
+                "SKIP_SYSTEMD": "true",
+            },
+        )
+        check("register rejects invalid slot", bad_slot.returncode, 2)
+
+        slot2 = run_script(
+            SCRIPTS / "register-runner.sh",
+            ["--repo", "mikelward/stopdash", "--token", "tok123", "--slot", "2"],
+            {
+                "RUNNER_BASE_DIR": str(root / "base"),
+                "RUNNER_DIST_DIR": str(dist),
+                "SKIP_SYSTEMD": "true",
+            },
+        )
+        check("register succeeds with --slot 2", slot2.returncode, 0)
+        check("register --slot 2 creates isolated dir", (root / "base" / "mikelward-stopdash-2").is_dir(), True)
+
     # 5. select/select.sh: syntax and behavioral tests.
     res = subprocess.run(["bash", "-n", str(SELECT_SCRIPT)], capture_output=True, text=True)
     check("select.sh passes bash -n", res.returncode, 0)
