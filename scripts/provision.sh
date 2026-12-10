@@ -197,7 +197,11 @@ EOF
 
   ufw default deny incoming
   ufw default allow outgoing
-  ufw allow 22/tcp
+  if ufw status 2>/dev/null | grep -Eq '22/tcp on tailscale0'; then
+    log "preserving tailscale0-only SSH rule in UFW"
+  else
+    ufw allow 22/tcp
+  fi
   ufw --force enable
 
   log "installing systemd units"
