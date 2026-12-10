@@ -37,7 +37,21 @@ Then on the VM:
 sudo /usr/local/bin/register-runner.sh --repo mikelward/stopdash --token "$TOKEN"
 ```
 
-One VM can host multiple repositories (each runs its own `github-runner@<repo>.service` and uses ~40 MB idle RAM).
+One VM can host multiple repositories (each runs its own `github-runner@<repo>.service` and uses ~40 MB idle RAM). On multi-core hosts, pass `--slot 2` to run concurrent jobs for the same repository:
+
+```bash
+sudo /usr/local/bin/register-runner.sh --repo mikelward/stopdash --slot 2 --token "$TOKEN"
+```
+
+### Optional: isolated KVM VM on a Linux workstation
+
+To run self-hosted runners on a personal Linux workstation without exposing host files, your home LAN, or Tailscale to CI jobs, create an isolated Ubuntu 24.04 KVM VM with `nftables` egress filtering:
+
+```bash
+sudo ./scripts/create-libvirt-vm.sh --ssh-key ~/.ssh/id_ed25519.pub --vcpus 8 --memory 32768 --disk 100
+```
+
+The script creates a dedicated `virbr-ci` bridge, installs persistent `nftables` rules blocking VM traffic to the host, RFC1918 LANs, link-local, and Tailscale (`100.64.0.0/10`), and boots Ubuntu 24.04 with `cloud-init` running `provision.sh` automatically.
 
 ### 3. Prove a new VM safely
 

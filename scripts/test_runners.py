@@ -333,6 +333,33 @@ def main() -> int:
     ):
         check(f"provision.sh sets {directive}", directive in provision_sh, True)
 
+    # 6. create-libvirt-vm.sh: argument validation and --dry-run config generation.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        pub = root / "id_ed25519.pub"
+        pub.write_text("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKeyForUnitTests user@example\n")
+
+        missing_key = run_script(SCRIPTS / "create-libvirt-vm.sh", ["--dry-run"], {})
+        check("create-libvirt-vm rejects missing --ssh-key", missing_key.returncode, 2)
+
+        bad_mem = run_script(
+            SCRIPTS / "create-libvirt-vm.sh",
+            ["--ssh-key", str(pub), "--memory", "0", "--dry-run"],
+            {},
+        )
+        check("create-libvirt-vm rejects invalid --memory", bad_mem.returncode, 2)
+
+        dry = run_script(
+            SCRIPTS / "create-libvirt-vm.sh",
+            ["--ssh-key", str(pub), "--name", "ci-vm", "--vcpus", "8", "--memory", "32768", "--dry-run"],
+            {},
+        )
+        check("create-libvirt-vm --dry-run exits 0", dry.returncode, 0)
+        check("create-libvirt-vm blocks RFC1918 and Tailscale", "100.64.0.0/10" in dry.stdout and "192.168.0.0/16" in dry.stdout, True)
+        check("create-libvirt-vm blocks host input on virbr-ci", 'iifname "virbr-ci" drop' in dry.stdout, True)
+        check("create-libvirt-vm disables password auth in cloud-init", "PasswordAuthentication no" in dry.stdout, True)
+        check("create-libvirt-vm runs provision.sh in cloud-init", "provision.sh" in dry.stdout, True)
+
     for failure in failures:
         print(f"FAIL: {failure}", file=sys.stderr)
     return 1 if failures else 0
