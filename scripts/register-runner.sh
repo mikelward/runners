@@ -2,11 +2,12 @@
 # Registers a GitHub repository on this self-hosted runner VM and starts its systemd service.
 #
 # Usage:
-#   sudo register-runner.sh --repo owner/name --token <registration-token> [--name <runner-name>] [--labels <extra>]
+#   sudo register-runner.sh --repo owner/name --token <registration-token> [--slot <N>] [--name <runner-name>] [--labels <extra>]
 set -euo pipefail
 
 REPO=""
 TOKEN=""
+SLOT=""
 RUNNER_NAME=""
 EXTRA_LABELS=""
 RUNNER_USER="${RUNNER_USER:-runner}"
@@ -19,7 +20,7 @@ log() {
 }
 
 usage() {
-  echo "Usage: $0 --repo owner/name --token <token> [--name <runner-name>] [--labels <extra>]" >&2
+  echo "Usage: $0 --repo owner/name --token <token> [--slot <N>] [--name <runner-name>] [--labels <extra>]" >&2
   exit 2
 }
 
@@ -33,6 +34,11 @@ while [ $# -gt 0 ]; do
     --token)
       [ $# -ge 2 ] || usage
       TOKEN="$2"
+      shift 2
+      ;;
+    --slot)
+      [ $# -ge 2 ] || usage
+      SLOT="$2"
       shift 2
       ;;
     --name)
@@ -65,7 +71,15 @@ if ! printf '%s' "$REPO" | grep -Eq '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'; then
   exit 2
 fi
 
+if [ -n "$SLOT" ] && ! printf '%s' "$SLOT" | grep -Eq '^[1-9][0-9]*$'; then
+  log "error: invalid --slot '$SLOT' (expected positive integer)"
+  exit 2
+fi
+
 SLUG="${REPO//\//-}"
+if [ -n "$SLOT" ]; then
+  SLUG="${SLUG}-${SLOT}"
+fi
 RUNNER_DIR="${RUNNER_BASE_DIR}/${SLUG}"
 if [ -z "$RUNNER_NAME" ]; then
   RUNNER_NAME="$(hostname -s)-${SLUG}"
