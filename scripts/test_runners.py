@@ -303,6 +303,9 @@ def main() -> int:
         "RestrictSUIDSGID=true",
         "InaccessiblePaths=/root",
         "ReadWritePaths=${RUNNER_BASE_DIR} ${RUNNER_HOME} ${ANDROID_SDK_ROOT} /var/tmp",
+        'Unattended-Upgrade::Automatic-Reboot "true";',
+        'Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";',
+        '"${distro_id}:${distro_codename}-updates";',
     ):
         check(f"provision.sh sets {directive}", directive in provision_sh, True)
 

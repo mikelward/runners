@@ -181,6 +181,20 @@ if [ "$CONTAINER_MODE" = false ]; then
   apt-get install -y -qq --no-install-recommends unattended-upgrades ufw
   dpkg-reconfigure -f noninteractive unattended-upgrades || true
 
+  cat > /etc/apt/apt.conf.d/51unattended-upgrades-runner <<'EOF'
+Unattended-Upgrade::Allowed-Origins {
+    "${distro_id}:${distro_codename}";
+    "${distro_id}:${distro_codename}-security";
+    "${distro_id}:${distro_codename}-updates";
+    "${distro_id}ESMApps:${distro_codename}-apps-security";
+    "${distro_id}ESM:${distro_codename}-infra-security";
+};
+Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";
+Unattended-Upgrade::Remove-Unused-Dependencies "true";
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "04:00";
+EOF
+
   ufw default deny incoming
   ufw default allow outgoing
   ufw allow 22/tcp
