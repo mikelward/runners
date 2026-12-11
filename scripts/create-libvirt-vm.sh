@@ -192,7 +192,7 @@ if ! virsh net-info "$NET_NAME" >/dev/null 2>&1; then
   virsh net-define "$NET_XML"
 fi
 virsh net-autostart "$NET_NAME" >/dev/null
-if ! virsh net-info "$NET_NAME" | grep -Eq '^Active:\s+yes'; then
+if [ "$(virsh net-info "$NET_NAME" | awk '/^Active:/ {print $2}')" != "yes" ]; then
   virsh net-start "$NET_NAME"
 fi
 
