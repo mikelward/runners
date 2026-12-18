@@ -33,3 +33,9 @@ rules:
       # merge ref explicitly, and none that runs pull request code names a
       # secret -- see the comment at the top of ci.yml.
       - ci.yml
+  self-repository:
+    # ci.yml smoke-tests the composite action in select/ from the checkout
+    # of the commit under test, on purpose: `./select` is the copy this job
+    # exists to exercise, so it stays a local path.
+    ignore:
+      - ci.yml
