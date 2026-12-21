@@ -7,7 +7,7 @@ Provide repeatable, low-maintenance provisioning and cleanup for Ubuntu 24.04 se
 ## Runner contract
 
 - **OS**: Ubuntu 24.04 LTS (`x86_64`).
-- **Labels**: every registered runner carries `self-hosted,linux,x64,android` (plus optional extra labels via `--labels`).
+- **Labels**: every registered runner carries `self-hosted,linux,x64,android` (plus optional extra labels via `--labels`), except one registered with `--light`, which carries only `light` so build jobs never queue on it. A light runner lives in `<repo-slug>-light` and serves short jobs such as the Codex review listener.
 - **Environment**:
   - `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64`
   - `ANDROID_HOME=/opt/android-sdk`

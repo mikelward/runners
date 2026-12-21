@@ -43,6 +43,12 @@ One VM can host multiple repositories (each runs its own `github-runner@<repo>.s
 sudo /usr/local/bin/register-runner.sh --repo mikelward/stopdash --slot 2 --token "$TOKEN"
 ```
 
+To keep short jobs from waiting behind builds, add a runner labeled only `light` and point those jobs at `runs-on: [light]` (for the Codex review listener, set the repository variable `CODEX_LISTENER_RUNNER` to `["light"]`):
+
+```bash
+sudo /usr/local/bin/register-runner.sh --repo mikelward/stopdash --light --token "$TOKEN"
+```
+
 ### Optional: isolated KVM VM on a Linux workstation
 
 To run self-hosted runners on a personal Linux workstation without exposing host files, your home LAN, or Tailscale to CI jobs, create an isolated Ubuntu 24.04 KVM VM with `nftables` egress filtering:
