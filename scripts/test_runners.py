@@ -166,6 +166,33 @@ def main() -> int:
         check("register succeeds with --slot 2", slot2.returncode, 0)
         check("register --slot 2 creates isolated dir", (root / "base" / "mikelward-stopdash-2").is_dir(), True)
 
+        light = run_script(
+            SCRIPTS / "register-runner.sh",
+            ["--repo", "mikelward/stopdash", "--token", "tok123", "--light"],
+            {
+                "RUNNER_BASE_DIR": str(root / "base"),
+                "RUNNER_DIST_DIR": str(dist),
+                "SKIP_SYSTEMD": "true",
+            },
+        )
+        check("register succeeds with --light", light.returncode, 0)
+        recorded = args_log.read_text().splitlines()
+        # Only "light": a default or android label would let builds queue on it.
+        check("register --light labels it only light", recorded[recorded.index("--labels") + 1], "light")
+        check("register --light drops default labels", "--no-default-labels" in recorded, True)
+        check("register --light creates its own dir", (root / "base" / "mikelward-stopdash-light").is_dir(), True)
+
+        light_extra = run_script(
+            SCRIPTS / "register-runner.sh",
+            ["--repo", "mikelward/stopdash", "--token", "tok123", "--light", "--labels", "x"],
+            {
+                "RUNNER_BASE_DIR": str(root / "base"),
+                "RUNNER_DIST_DIR": str(dist),
+                "SKIP_SYSTEMD": "true",
+            },
+        )
+        check("register rejects --light with --labels", light_extra.returncode, 2)
+
     # 5. select/select.sh: syntax and behavioral tests.
     res = subprocess.run(["bash", "-n", str(SELECT_SCRIPT)], capture_output=True, text=True)
     check("select.sh passes bash -n", res.returncode, 0)

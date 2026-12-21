@@ -2,7 +2,10 @@
 # Registers a GitHub repository on this self-hosted runner VM and starts its systemd service.
 #
 # Usage:
-#   sudo register-runner.sh --repo owner/name --token <registration-token> [--slot <N>] [--name <runner-name>] [--labels <extra>]
+#   sudo register-runner.sh --repo owner/name --token <registration-token> [--slot <N>] [--name <runner-name>] [--labels <extra> | --light]
+#
+# --light registers a runner labeled only `light`, for short jobs such as the
+# Codex review listener, so they never wait behind builds on the android runners.
 set -euo pipefail
 
 REPO=""
@@ -10,6 +13,7 @@ TOKEN=""
 SLOT=""
 RUNNER_NAME=""
 EXTRA_LABELS=""
+LIGHT=false
 RUNNER_USER="${RUNNER_USER:-runner}"
 RUNNER_BASE_DIR="${RUNNER_BASE_DIR:-/var/lib/github-runner}"
 RUNNER_DIST_DIR="${RUNNER_DIST_DIR:-/opt/actions-runner-dist}"
@@ -20,7 +24,7 @@ log() {
 }
 
 usage() {
-  echo "Usage: $0 --repo owner/name --token <token> [--slot <N>] [--name <runner-name>] [--labels <extra>]" >&2
+  echo "Usage: $0 --repo owner/name --token <token> [--slot <N>] [--name <runner-name>] [--labels <extra> | --light]" >&2
   exit 2
 }
 
@@ -51,6 +55,10 @@ while [ $# -gt 0 ]; do
       EXTRA_LABELS="$2"
       shift 2
       ;;
+    --light)
+      LIGHT=true
+      shift
+      ;;
     -h|--help)
       usage
       ;;
@@ -76,9 +84,17 @@ if [ -n "$SLOT" ] && ! printf '%s' "$SLOT" | grep -Eq '^[1-9][0-9]*$'; then
   exit 2
 fi
 
+if [ "$LIGHT" = true ] && [ -n "$EXTRA_LABELS" ]; then
+  log "error: --light and --labels cannot be combined"
+  exit 2
+fi
+
 SLUG="${REPO//\//-}"
 if [ -n "$SLOT" ]; then
   SLUG="${SLUG}-${SLOT}"
+fi
+if [ "$LIGHT" = true ]; then
+  SLUG="${SLUG}-light"
 fi
 RUNNER_DIR="${RUNNER_BASE_DIR}/${SLUG}"
 if [ -z "$RUNNER_NAME" ]; then
@@ -86,7 +102,13 @@ if [ -z "$RUNNER_NAME" ]; then
 fi
 
 LABELS="self-hosted,linux,x64,android"
-if [ -n "$EXTRA_LABELS" ]; then
+LABEL_FLAGS=()
+if [ "$LIGHT" = true ]; then
+  # Without --no-default-labels config.sh adds self-hosted,Linux,X64, and
+  # jobs asking for those would land here.
+  LABELS="light"
+  LABEL_FLAGS=(--no-default-labels)
+elif [ -n "$EXTRA_LABELS" ]; then
   LABELS="${LABELS},${EXTRA_LABELS}"
 fi
 
@@ -119,6 +141,7 @@ if [ "$(id -u)" -eq 0 ] && id "$RUNNER_USER" >/dev/null 2>&1; then
     --token "$TOKEN" \
     --name "$RUNNER_NAME" \
     --labels "$LABELS" \
+    "${LABEL_FLAGS[@]}" \
     --work "_work"
 else
   "$RUNNER_DIR/config.sh" \
@@ -128,6 +151,7 @@ else
     --token "$TOKEN" \
     --name "$RUNNER_NAME" \
     --labels "$LABELS" \
+    "${LABEL_FLAGS[@]}" \
     --work "_work"
 fi
 
