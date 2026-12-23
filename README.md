@@ -20,7 +20,7 @@ This installs:
 - Node.js 22, Python 3, `gh`, `jq`, `git`, `unzip`, `zstd`
 - Pinned `actions/runner` (`v2.338.2`, SHA-256 verified) under `/opt/actions-runner-dist`
 - `systemd` template unit `github-runner@.service` (one service per repo)
-- Daily disk cleanup timer `github-runner-cleanup.timer`
+- 15-minute tiered disk cleanup timer (`github-runner-cleanup.timer`), `ACTIONS_RUNNER_HOOK_JOB_COMPLETED` post-job hook, Gradle cache retention init script, and a 200 MB `journald` cap
 - `unattended-upgrades` and UFW (SSH only)
 
 ### 2. Register a repository
@@ -54,7 +54,7 @@ sudo /usr/local/bin/register-runner.sh --repo mikelward/stopdash --light --token
 To run self-hosted runners on a personal Linux workstation without exposing host files, your home LAN, or Tailscale to CI jobs, create an isolated Ubuntu 24.04 KVM VM with `nftables` egress filtering:
 
 ```bash
-sudo ./scripts/create-libvirt-vm.sh --ssh-key ~/.ssh/id_ed25519.pub --vcpus 8 --memory 32768 --disk 100
+sudo ./scripts/create-libvirt-vm.sh --ssh-key ~/.ssh/id_ed25519.pub --vcpus 8 --memory 32768 --disk 200
 ```
 
 The script creates a dedicated `virbr-ci` bridge, installs persistent `nftables` rules blocking VM traffic to the host, RFC1918 LANs, link-local, and Tailscale (`100.64.0.0/10`), and boots Ubuntu 24.04 with `cloud-init` running `provision.sh` automatically.

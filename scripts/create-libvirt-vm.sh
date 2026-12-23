@@ -5,13 +5,13 @@
 #
 # Usage:
 #   sudo ./scripts/create-libvirt-vm.sh --ssh-key ~/.ssh/id_ed25519.pub \
-#     [--name github-runner] [--vcpus 8] [--memory 32768] [--disk 100] [--dry-run]
+#     [--name github-runner] [--vcpus 8] [--memory 32768] [--disk 200] [--dry-run]
 set -euo pipefail
 
 VM_NAME="github-runner"
 VCPUS="8"
 MEMORY_MB="32768"
-DISK_GB="100"
+DISK_GB="200"
 SSH_KEY_FILE=""
 DRY_RUN=false
 NET_NAME="ci-runners"
