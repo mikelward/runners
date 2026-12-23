@@ -50,13 +50,27 @@ def main() -> int:
         res = subprocess.run(["bash", "-n", str(sh)], capture_output=True, text=True)
         check(f"{sh.name} passes bash -n", res.returncode, 0)
 
-    # 2. cleanup-runner.sh: below threshold leaves everything untouched.
+    # 2. cleanup-runner.sh: below threshold leaves _work untouched, trims old _diag & daemon logs.
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         work = root / "runners" / "mikelward-stopdash" / "_work"
         old_item = work / "stale-job"
         old_item.mkdir(parents=True)
         set_age_days(old_item, 10)
+
+        diag = root / "runners" / "mikelward-stopdash" / "_diag"
+        diag.mkdir(parents=True)
+        old_diag = diag / "Worker_old.log"
+        fresh_diag = diag / "Worker_fresh.log"
+        old_diag.write_text("old")
+        fresh_diag.write_text("fresh")
+        set_age_days(old_diag, 5)
+
+        daemon = root / "gradle" / "daemon" / "8.14"
+        daemon.mkdir(parents=True)
+        old_daemon = daemon / "daemon-old.out.log"
+        old_daemon.write_text("old")
+        set_age_days(old_daemon, 5)
 
         res = run_script(
             SCRIPTS / "cleanup-runner.sh",
@@ -70,16 +84,22 @@ def main() -> int:
         )
         check("cleanup below threshold exits 0", res.returncode, 0)
         check("cleanup below threshold preserves old work", old_item.exists(), True)
+        check("cleanup trims old _diag log even below threshold", old_diag.exists(), False)
+        check("cleanup keeps fresh _diag log", fresh_diag.exists(), True)
+        check("cleanup trims old gradle daemon log", old_daemon.exists(), False)
 
-    # 3. cleanup-runner.sh: above threshold prunes old items and keeps fresh ones.
+    # 3. cleanup-runner.sh: above threshold prunes old items and Gradle 8/9 transforms, keeps fresh ones.
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         work = root / "runners" / "mikelward-stopdash" / "_work"
         old_work = work / "stale-dir"
         fresh_work = work / "active-dir"
+        old_temp = work / "_temp" / "old-tmp"
         old_work.mkdir(parents=True)
         fresh_work.mkdir(parents=True)
+        old_temp.mkdir(parents=True)
         set_age_days(old_work, 5)
+        set_age_days(old_temp, 1)
 
         gcache = root / "gradle" / "caches" / "build-cache-1"
         gcache.mkdir(parents=True)
@@ -89,6 +109,12 @@ def main() -> int:
         fresh_cache.write_text("fresh")
         set_age_days(old_cache, 10)
 
+        ver_transforms = root / "gradle" / "caches" / "8.14" / "transforms"
+        ver_transforms.mkdir(parents=True)
+        old_transform = ver_transforms / "old-tx"
+        old_transform.mkdir()
+        set_age_days(old_transform, 10)
+
         res = run_script(
             SCRIPTS / "cleanup-runner.sh",
             [],
@@ -96,7 +122,8 @@ def main() -> int:
                 "RUNNER_BASE_DIR": str(root / "runners"),
                 "GRADLE_HOME_DIR": str(root / "gradle"),
                 "DISK_THRESHOLD_PCT": "75",
-                "DISK_USED_PCT_OVERRIDE": "85",
+                "EMERGENCY_THRESHOLD_PCT": "90",
+                "DISK_USED_PCT_OVERRIDE": "80",
                 "WORK_MAX_AGE_DAYS": "2",
                 "GRADLE_MAX_AGE_DAYS": "7",
             },
@@ -104,8 +131,115 @@ def main() -> int:
         check("cleanup above threshold exits 0", res.returncode, 0)
         check("cleanup removes stale _work entry", old_work.exists(), False)
         check("cleanup keeps active _work entry", fresh_work.exists(), True)
+        check("cleanup removes idle _work/_temp entry", old_temp.exists(), False)
         check("cleanup removes stale gradle cache", old_cache.exists(), False)
         check("cleanup keeps fresh gradle cache", fresh_cache.exists(), True)
+        check("cleanup removes stale Gradle 8/9 transforms", old_transform.exists(), False)
+
+    # 3b. cleanup-runner.sh: emergency (>=85%) removes idle build/ dirs and >60m build-cache-1 entries.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        repo_dir = root / "runners" / "mikelward-stopdash" / "_work" / "stopdash" / "stopdash"
+        idle_build = repo_dir / "app" / "build"
+        active_build = repo_dir / "domain" / "build"
+        idle_build.mkdir(parents=True)
+        active_build.mkdir(parents=True)
+        idle_file = idle_build / "out.apk"
+        active_file = active_build / "out.jar"
+        idle_file.write_text("apk")
+        active_file.write_text("jar")
+        set_age_days(idle_file, 1)
+        set_age_days(idle_build, 1)
+
+        bcache = root / "gradle" / "caches" / "build-cache-1"
+        bcache.mkdir(parents=True)
+        idle_entry = bcache / "recent-but-idle.bin"
+        fresh_entry = bcache / "in-flight.bin"
+        idle_entry.write_text("x")
+        fresh_entry.write_text("y")
+        set_age_days(idle_entry, 1)
+
+        res = run_script(
+            SCRIPTS / "cleanup-runner.sh",
+            [],
+            {
+                "RUNNER_BASE_DIR": str(root / "runners"),
+                "GRADLE_HOME_DIR": str(root / "gradle"),
+                "DISK_THRESHOLD_PCT": "75",
+                "EMERGENCY_THRESHOLD_PCT": "85",
+                "DISK_USED_PCT_OVERRIDE": "90",
+                "GRADLE_MAX_AGE_DAYS": "7",
+            },
+        )
+        check("emergency cleanup exits 0", res.returncode, 0)
+        check("emergency removes idle build dir", idle_build.exists(), False)
+        check("emergency spares active build dir (<60m)", active_build.exists(), True)
+        check("emergency evicts idle build-cache-1 entry", idle_entry.exists(), False)
+        check("emergency spares in-flight build-cache-1 entry", fresh_entry.exists(), True)
+
+    # 3c. post-job-cleanup.sh: clears _work/_temp always, prunes build/ only under pressure, never fails.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        base = root / "runners"
+        slot_work = base / "mikelward-stopdash" / "_work"
+        runner_temp = slot_work / "_temp"
+        ws = slot_work / "stopdash" / "stopdash"
+        app_build = ws / "app" / "build"
+        git_dir = ws / ".git"
+        runner_temp.mkdir(parents=True)
+        app_build.mkdir(parents=True)
+        git_dir.mkdir(parents=True)
+        tmp_file = runner_temp / "leftover.tmp"
+        tmp_file.write_text("tmp")
+        (app_build / "out.apk").write_text("apk")
+        (git_dir / "HEAD").write_text("ref: refs/heads/main\n")
+
+        res_low = run_script(
+            SCRIPTS / "post-job-cleanup.sh",
+            [],
+            {
+                "RUNNER_BASE_DIR": str(base),
+                "RUNNER_TEMP": str(runner_temp),
+                "GITHUB_WORKSPACE": str(ws),
+                "DISK_THRESHOLD_PCT": "75",
+                "DISK_USED_PCT_OVERRIDE": "50",
+            },
+        )
+        check("post-job below threshold exits 0", res_low.returncode, 0)
+        check("post-job always clears RUNNER_TEMP", tmp_file.exists(), False)
+        check("post-job below threshold keeps app/build", app_build.exists(), True)
+
+        res_high = run_script(
+            SCRIPTS / "post-job-cleanup.sh",
+            [],
+            {
+                "RUNNER_BASE_DIR": str(base),
+                "RUNNER_TEMP": str(runner_temp),
+                "GITHUB_WORKSPACE": str(ws),
+                "DISK_THRESHOLD_PCT": "75",
+                "DISK_USED_PCT_OVERRIDE": "80",
+            },
+        )
+        check("post-job above threshold exits 0", res_high.returncode, 0)
+        check("post-job above threshold removes app/build", app_build.exists(), False)
+        check("post-job preserves .git", git_dir.exists(), True)
+
+        outside = root / "outside"
+        outside.mkdir()
+        outside_file = outside / "keep.txt"
+        outside_file.write_text("safe")
+        res_out = run_script(
+            SCRIPTS / "post-job-cleanup.sh",
+            [],
+            {
+                "RUNNER_BASE_DIR": str(base),
+                "RUNNER_TEMP": str(outside),
+                "GITHUB_WORKSPACE": str(outside),
+                "DISK_USED_PCT_OVERRIDE": "95",
+            },
+        )
+        check("post-job ignores outside paths and exits 0", res_out.returncode, 0)
+        check("post-job preserves outside files", outside_file.exists(), True)
 
     # 4. register-runner.sh: rejects invalid repo format and invokes config.sh with expected flags.
     with tempfile.TemporaryDirectory() as tmp:
@@ -357,6 +491,10 @@ def main() -> int:
         'Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";',
         '"${distro_id}:${distro_codename}-updates";',
         "22/tcp on tailscale0",
+        "ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/usr/local/bin/post-job-cleanup.sh",
+        "OnCalendar=*:0/15",
+        "SystemMaxUse=200M",
+        "cache-cleanup.gradle",
     ):
         check(f"provision.sh sets {directive}", directive in provision_sh, True)
 
@@ -382,6 +520,7 @@ def main() -> int:
             {},
         )
         check("create-libvirt-vm --dry-run exits 0", dry.returncode, 0)
+        check("create-libvirt-vm defaults to 200GiB disk", "disk=200GiB" in dry.stderr, True)
         check("create-libvirt-vm blocks RFC1918 and Tailscale", "100.64.0.0/10" in dry.stdout and "192.168.0.0/16" in dry.stdout, True)
         check("create-libvirt-vm blocks host input on virbr-ci", 'iifname "virbr-ci" drop' in dry.stdout, True)
         check("create-libvirt-vm disables password auth in cloud-init", "PasswordAuthentication no" in dry.stdout, True)

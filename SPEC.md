@@ -12,6 +12,7 @@ Provide repeatable, low-maintenance provisioning and cleanup for Ubuntu 24.04 se
   - `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64`
   - `ANDROID_HOME=/opt/android-sdk`
   - `ANDROID_SDK_ROOT=/opt/android-sdk`
+  - `ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/usr/local/bin/post-job-cleanup.sh`
   - `PATH` includes `$ANDROID_HOME/cmdline-tools/latest/bin` and `$ANDROID_HOME/platform-tools`
   - `gh`, `jq`, `node` (v22), `python3`, `git`, `unzip`, `zstd` on `PATH`.
 - **Service layout**:
@@ -19,8 +20,12 @@ Provide repeatable, low-maintenance provisioning and cleanup for Ubuntu 24.04 se
   - Each registered repository runs as `github-runner@<repo-slug>.service`, restarting on failure with a 10s delay, at lowered CPU/I/O priority (`Nice=10`, `IOSchedulingClass=best-effort`, `IOSchedulingPriority=6`) so interactive SSH sessions stay responsive during builds.
   - Registration uses a short-lived GitHub registration token; no long-lived GitHub PAT is stored on the VM.
 - **Disk hygiene**:
-  - `github-runner-cleanup.timer` runs daily.
-  - When disk usage on `/var/lib/github-runner` (or `/`) is at or above `DISK_THRESHOLD_PCT` (default `75`), `cleanup-runner.sh` removes stale `_work` directories older than `WORK_MAX_AGE_DAYS` (default `2`) and Gradle caches older than `GRADLE_MAX_AGE_DAYS` (default `7`), never touching files modified within the last 60 minutes (in-flight jobs).
+  - `post-job-cleanup.sh` runs via `ACTIONS_RUNNER_HOOK_JOB_COMPLETED` after every job (always exiting 0 so cleanup errors never fail a job): it clears that slot's `_work/_temp` and, when disk usage is at or above `DISK_THRESHOLD_PCT` (default `75`), removes `build/` directories in that job's workspace.
+  - `github-runner-cleanup.timer` runs every 15 minutes (`OnCalendar=*:0/15`).
+  - `cleanup-runner.sh` always trims `_diag/` and Gradle `daemon/` logs older than `DIAG_MAX_AGE_DAYS` (default `3`), never touching files modified within the last 60 minutes (in-flight jobs).
+  - At or above `DISK_THRESHOLD_PCT` (default `75`), `cleanup-runner.sh` removes stale `_work` directories older than `WORK_MAX_AGE_DAYS` (default `2`), idle `_work/_temp` entries, and Gradle caches (`build-cache-1`, `transforms-*`, and `<version>/transforms`) older than `GRADLE_MAX_AGE_DAYS` (default `7`).
+  - At or above `EMERGENCY_THRESHOLD_PCT` (default `85`), `cleanup-runner.sh` also removes idle `build/` directories under `_work` and evicts oldest `caches/build-cache-1` entries until disk usage drops below `TARGET_DISK_PCT` (default `70`), and vacuums `systemd-journald` to 200M.
+  - `/home/runner/.gradle/init.d/cache-cleanup.gradle` configures Gradle's built-in cache retention, and `/etc/systemd/journald.conf.d/github-runner.conf` caps `SystemMaxUse=200M`.
 - **Logging**:
   - Every script logs start, completion (with exit status), and errors to stderr/systemd journal (and `/var/log/github-runner/` when running on a VM).
 

@@ -166,12 +166,34 @@ install_helper() {
 }
 install_helper "register-runner.sh"
 install_helper "cleanup-runner.sh"
+install_helper "post-job-cleanup.sh"
+
+# Configure Gradle's built-in cache retention for the runner user.
+RUNNER_HOME="$(getent passwd "$RUNNER_USER" | cut -d: -f6)"
+install -d -m 0755 -o "$RUNNER_USER" -g "$RUNNER_USER" "${RUNNER_HOME}/.gradle" "${RUNNER_HOME}/.gradle/init.d"
+cat > "${RUNNER_HOME}/.gradle/init.d/cache-cleanup.gradle" <<'EOF'
+// Trim unused Gradle caches automatically on shared self-hosted runners.
+gradle.beforeSettings { settings ->
+    if (settings.metaClass.respondsTo(settings, 'caches')) {
+        settings.caches {
+            buildCache.setRemoveUnusedEntriesAfterDays(3)
+            createdResources.setRemoveUnusedEntriesAfterDays(7)
+            downloadedResources.setRemoveUnusedEntriesAfterDays(14)
+            releasedWrappers.setRemoveUnusedEntriesAfterDays(7)
+            snapshotWrappers.setRemoveUnusedEntriesAfterDays(3)
+        }
+    }
+}
+EOF
+chown "$RUNNER_USER:$RUNNER_USER" "${RUNNER_HOME}/.gradle/init.d/cache-cleanup.gradle"
+chmod 0644 "${RUNNER_HOME}/.gradle/init.d/cache-cleanup.gradle"
 
 # Write global runner environment file.
 cat > /etc/github-runner.env <<EOF
 JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
 ANDROID_HOME=${ANDROID_SDK_ROOT}
 ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT}
+ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/usr/local/bin/post-job-cleanup.sh
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin:${ANDROID_SDK_ROOT}/platform-tools
 EOF
 chmod 0644 /etc/github-runner.env
@@ -204,8 +226,15 @@ EOF
   fi
   ufw --force enable
 
+  log "capping systemd-journald disk usage"
+  install -d -m 0755 /etc/systemd/journald.conf.d
+  cat > /etc/systemd/journald.conf.d/github-runner.conf <<'EOF'
+[Journal]
+SystemMaxUse=200M
+EOF
+  systemctl restart systemd-journald || log "warning: failed to restart systemd-journald"
+
   log "installing systemd units"
-  RUNNER_HOME="$(getent passwd "$RUNNER_USER" | cut -d: -f6)"
   cat > /etc/systemd/system/github-runner@.service <<EOF
 [Unit]
 Description=GitHub Actions Runner (%i)
@@ -252,10 +281,10 @@ EOF
 
   cat > /etc/systemd/system/github-runner-cleanup.timer <<EOF
 [Unit]
-Description=Daily GitHub Actions runner disk cleanup
+Description=Periodic GitHub Actions runner disk cleanup
 
 [Timer]
-OnCalendar=daily
+OnCalendar=*:0/15
 Persistent=true
 
 [Install]
