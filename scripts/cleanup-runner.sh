@@ -43,13 +43,27 @@ disk_used_pct() {
   df --output=pcent "$target" | tail -n 1 | tr -dc '0-9'
 }
 
+is_idle_path() {
+  [ -z "$(find "$1" -mmin -60 -print -quit 2>/dev/null)" ]
+}
+
+remove_if_idle() {
+  local path="$1"
+  [ -e "$path" ] || return 0
+  if is_idle_path "$path"; then
+    rm -rf -- "$path"
+  fi
+}
+
 log "started (threshold=${DISK_THRESHOLD_PCT}%, emergency=${EMERGENCY_THRESHOLD_PCT}%)"
 
 # 0. Routine housekeeping: prune old runner _diag logs and Gradle daemon logs.
 if [ -d "$RUNNER_BASE_DIR" ]; then
   while IFS= read -r diag_dir; do
     [ -d "$diag_dir" ] || continue
-    find "$diag_dir" -mindepth 1 -mtime "+${DIAG_MAX_AGE_DAYS}" -mmin +60 -exec rm -rf -- {} +
+    while IFS= read -r -d '' entry; do
+      remove_if_idle "$entry"
+    done < <(find "$diag_dir" -mindepth 1 -maxdepth 1 -mtime "+${DIAG_MAX_AGE_DAYS}" -mmin +60 -print0)
   done < <(find "$RUNNER_BASE_DIR" -mindepth 2 -maxdepth 2 -type d -name "_diag")
 fi
 if [ -d "${GRADLE_HOME_DIR}/daemon" ]; then
@@ -73,9 +87,12 @@ if [ -d "$RUNNER_BASE_DIR" ]; then
   while IFS= read -r work_dir; do
     [ -d "$work_dir" ] || continue
     log "pruning stale files in $work_dir (older than ${WORK_MAX_AGE_DAYS}d)"
-    find "$work_dir" -mindepth 1 -maxdepth 2 -mtime "+${WORK_MAX_AGE_DAYS}" -mmin +60 -exec rm -rf -- {} +
+    while IFS= read -r -d '' entry; do
+      remove_if_idle "$entry"
+    done < <(find "$work_dir" -mindepth 1 -maxdepth 2 -mtime "+${WORK_MAX_AGE_DAYS}" -mmin +60 -print0)
     if [ -d "${work_dir}/_temp" ]; then
-      find "${work_dir}/_temp" -mindepth 1 -mmin +60 -exec rm -rf -- {} +
+      find "${work_dir}/_temp" -mindepth 1 -type f -mmin +60 -delete
+      find "${work_dir}/_temp" -mindepth 1 -type d -empty -mmin +60 -delete
     fi
   done < <(find "$RUNNER_BASE_DIR" -mindepth 2 -maxdepth 2 -type d -name "_work")
 fi
@@ -96,7 +113,9 @@ fi
 for dir in "${gradle_cache_dirs[@]}"; do
   if [ -d "$dir" ]; then
     log "pruning stale Gradle cache in $dir (older than ${GRADLE_MAX_AGE_DAYS}d)"
-    find "$dir" -mindepth 1 -mtime "+${GRADLE_MAX_AGE_DAYS}" -mmin +60 -exec rm -rf -- {} +
+    while IFS= read -r -d '' entry; do
+      remove_if_idle "$entry"
+    done < <(find "$dir" -mindepth 1 -maxdepth 1 -mtime "+${GRADLE_MAX_AGE_DAYS}" -mmin +60 -print0)
   fi
 done
 
@@ -111,7 +130,7 @@ if [ "$used" -ge "$EMERGENCY_THRESHOLD_PCT" ]; then
   if [ -d "$RUNNER_BASE_DIR" ]; then
     while IFS= read -r build_dir; do
       [ -d "$build_dir" ] || continue
-      if [ -z "$(find "$build_dir" -mmin -60 -print -quit)" ]; then
+      if is_idle_path "$build_dir"; then
         log "emergency: removing idle build dir $build_dir"
         rm -rf -- "$build_dir"
       fi
@@ -129,8 +148,10 @@ if [ "$used" -ge "$EMERGENCY_THRESHOLD_PCT" ]; then
       # Strip leading "<mtime> " prefix emitted by find -printf.
       path="${entry#* }"
       [ -n "$path" ] || continue
-      rm -rf -- "$path"
-      batch=$((batch + 1))
+      if is_idle_path "$path"; then
+        rm -rf -- "$path"
+        batch=$((batch + 1))
+      fi
       if [ "$batch" -ge 50 ]; then
         batch=0
         used="$(disk_used_pct)"

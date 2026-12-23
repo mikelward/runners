@@ -95,11 +95,16 @@ def main() -> int:
         old_work = work / "stale-dir"
         fresh_work = work / "active-dir"
         old_temp = work / "_temp" / "old-tmp"
+        active_temp = work / "_temp" / "running-task"
         old_work.mkdir(parents=True)
         fresh_work.mkdir(parents=True)
         old_temp.mkdir(parents=True)
+        active_temp.mkdir(parents=True)
+        active_temp_file = active_temp / "in-progress.log"
+        active_temp_file.write_text("active")
         set_age_days(old_work, 5)
         set_age_days(old_temp, 1)
+        set_age_days(active_temp, 1)
 
         gcache = root / "gradle" / "caches" / "build-cache-1"
         gcache.mkdir(parents=True)
@@ -132,6 +137,7 @@ def main() -> int:
         check("cleanup removes stale _work entry", old_work.exists(), False)
         check("cleanup keeps active _work entry", fresh_work.exists(), True)
         check("cleanup removes idle _work/_temp entry", old_temp.exists(), False)
+        check("cleanup spares _work/_temp dir with fresh child file", active_temp_file.exists(), True)
         check("cleanup removes stale gradle cache", old_cache.exists(), False)
         check("cleanup keeps fresh gradle cache", fresh_cache.exists(), True)
         check("cleanup removes stale Gradle 8/9 transforms", old_transform.exists(), False)
